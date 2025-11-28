@@ -1,50 +1,65 @@
-import { App, Editor, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, moment } from 'obsidian';
+import { syntaxTree } from '@codemirror/language';
+import { RangeSetBuilder } from '@codemirror/state';
+import {
+  Decoration,
+  DecorationSet,
+  EditorView,
+  PluginSpec,
+  PluginValue,
+  ViewPlugin,
+  ViewUpdate,
+  WidgetType,
+} from '@codemirror/view';
+import { EmojiWidget } from 'emoji';
 
-// Remember to rename these classes and interfaces!
+class EmojiListPlugin implements PluginValue {
+  decorations: DecorationSet;
 
-interface StraiterSettings {
-	mySetting: string;
+  constructor(view: EditorView) {
+    this.decorations = this.buildDecorations(view);
+  }
+
+  update(update: ViewUpdate) {
+    if (update.docChanged || update.viewportChanged) {
+      this.decorations = this.buildDecorations(update.view);
+    }
+  }
+
+  destroy() {}
+
+  buildDecorations(view: EditorView): DecorationSet {
+    const builder = new RangeSetBuilder<Decoration>();
+
+    for (let { from, to } of view.visibleRanges) {
+      syntaxTree(view.state).iterate({
+        from,
+        to,
+        enter(node) {
+          if (node.type.name.startsWith('list')) {
+            // Position of the '-' or the '*'.
+            const listCharFrom = node.from - 2;
+
+            builder.add(
+              listCharFrom,
+              listCharFrom + 1,
+              Decoration.replace({
+                widget: new EmojiWidget(),
+              })
+            );
+          }
+        },
+      });
+    }
+
+    return builder.finish();
+  }
 }
 
-const DEFAULT_SETTINGS: StraiterSettings = {
-	mySetting: 'default'
-}
+const pluginSpec: PluginSpec<EmojiListPlugin> = {
+  decorations: (value: EmojiListPlugin) => value.decorations,
+};
 
-export default class Straiter extends Plugin {
-	settings: StraiterSettings;
-
-	async onload() {
-		await this.loadSettings();
-
-		// https://docs.obsidian.md/Reference/TypeScript+API/Vault/
-		this.registerEvent(this.app.vault.on('create', (file) => {
-			app.fileManager.processFrontMatter(file, (frontmatter) => {
-				const today = moment();
-				const targetDate = moment('2024-11-11');
-				if (!today.isAfter(targetDate)) {
-					console.log('Only setting field after ', targetDate);
-					return;
-				}
-				if (frontmatter['date']) {
-					console.log('Date field already exists');
-					return;
-				}
-
-				console.log('Set date ', today, 'for new file ', file.name);
-				frontmatter['date'] = today;
-			});
-		}));
-	}
-
-	onunload() {
-
-	}
-
-	async loadSettings() {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
-	}
-
-	async saveSettings() {
-		await this.saveData(this.settings);
-	}
-}
+export const emojiListPlugin = ViewPlugin.fromClass(
+  EmojiListPlugin,
+  pluginSpec
+);
