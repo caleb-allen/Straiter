@@ -1,65 +1,32 @@
-import { syntaxTree } from '@codemirror/language';
-import { RangeSetBuilder } from '@codemirror/state';
-import {
-  Decoration,
-  DecorationSet,
-  EditorView,
-  PluginSpec,
-  PluginValue,
-  ViewPlugin,
-  ViewUpdate,
-  WidgetType,
-} from '@codemirror/view';
-import { EmojiWidget } from 'emoji';
+import { App, Editor, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, moment } from 'obsidian';
 
-class EmojiListPlugin implements PluginValue {
-  decorations: DecorationSet;
+import { prefixClippingPlugin } from 'editorExtension';
 
-  constructor(view: EditorView) {
-    this.decorations = this.buildDecorations(view);
-  }
-
-  update(update: ViewUpdate) {
-    if (update.docChanged || update.viewportChanged) {
-      this.decorations = this.buildDecorations(update.view);
-    }
-  }
-
-  destroy() {}
-
-  buildDecorations(view: EditorView): DecorationSet {
-    const builder = new RangeSetBuilder<Decoration>();
-
-    for (let { from, to } of view.visibleRanges) {
-      syntaxTree(view.state).iterate({
-        from,
-        to,
-        enter(node) {
-          if (node.type.name.startsWith('list')) {
-            // Position of the '-' or the '*'.
-            const listCharFrom = node.from - 2;
-
-            builder.add(
-              listCharFrom,
-              listCharFrom + 1,
-              Decoration.replace({
-                widget: new EmojiWidget(),
-              })
-            );
-          }
-        },
-      });
-    }
-
-    return builder.finish();
-  }
+interface StraiterSettings {
+	mySetting: string;
 }
 
-const pluginSpec: PluginSpec<EmojiListPlugin> = {
-  decorations: (value: EmojiListPlugin) => value.decorations,
-};
+const DEFAULT_SETTINGS: StraiterSettings = {
+	mySetting: 'default'
+}
 
-export const emojiListPlugin = ViewPlugin.fromClass(
-  EmojiListPlugin,
-  pluginSpec
-);
+export default class Straiter extends Plugin {
+	settings: StraiterSettings;
+
+	async onload() {
+		await this.loadSettings();
+		this.registerEditorExtension([prefixClippingPlugin]);
+	}
+
+	onunload() {
+
+	}
+
+	async loadSettings() {
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+	}
+
+	async saveSettings() {
+		await this.saveData(this.settings);
+	}
+}
